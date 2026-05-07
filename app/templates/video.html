@@ -57,7 +57,7 @@
       font-size: 12px;
     }
     .platform.bilibili { background: #00a1d6; }
-    .platform.douyin { background: #000; color: #fff; }
+    .platform.weibo { background: #000; color: #fff; }
 
     .dashboard {
       display: grid;
@@ -351,7 +351,7 @@
       const data = await jget(API_BASE);
       document.getElementById('videoTitle').textContent = data.title || '无标题';
       document.getElementById('videoPlatform').textContent =
-        data.platform === 'bilibili' ? 'B站' : '抖音';
+        data.platform === 'bilibili' ? 'B站' : '微博';
       document.getElementById('videoPlatform').className = `platform ${data.platform}`;
       document.getElementById('videoCover').src = data.cover || '';
       document.getElementById('videoAuthor').textContent = `UP主: ${data.author || '-'}`;

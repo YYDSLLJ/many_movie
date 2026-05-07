@@ -275,7 +275,7 @@ class BilibiliSpider(BaseSpider):
                 break
 
             page_num += 1
-            time.sleep(0.5)
+            time.sleep(1.5)
 
         return all_comments
 
@@ -334,7 +334,7 @@ class BilibiliSpider(BaseSpider):
             if pn >= page_count:
                 break
             pn += 1
-            time.sleep(0.3)
+            time.sleep(1.5)
 
         return sub_comments
 
@@ -428,13 +428,13 @@ class BilibiliSpider(BaseSpider):
                 except Exception:
                     pass
 
-                time.sleep(0.3)
+                time.sleep(1.5)
 
             if not any_data:
                 break
 
             seg_index += 1
-            time.sleep(0.3)
+            time.sleep(1.5)
 
         # 如果protobuf方式失败或没有数据，回退到XML方式
         if not all_danmaku:
@@ -557,7 +557,7 @@ class BilibiliSpider(BaseSpider):
                 consecutive_empty = 0
                 all_comments.extend(comments)
             page += 1
-            time.sleep(0.3)
+            time.sleep(1.5)
 
         all_comments = all_comments[:max_comments]
 

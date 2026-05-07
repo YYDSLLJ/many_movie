@@ -36,21 +36,38 @@ def is_admin():
     return session.get('role') == 'admin'
 
 
-def get_user_cookie():
+def get_user_cookie(platform='bilibili'):
     """获取当前用户的Cookie（随机从池中选择）"""
     from ..models import PlatformCookie
     user_id = get_current_user_id()
+
+    # 优先使用当前登录用户的Cookie
     if user_id:
-        # 从用户的Cookie池中随机选择一个
         cookies = PlatformCookie.query.filter_by(
             user_id=user_id,
-            platform='bilibili'
+            platform=platform
         ).all()
         if cookies:
             import random
             selected = random.choice(cookies)
             return selected.cookie
-    return current_app.config.get('BILIBILI_COOKIE', '')
+
+    # 未登录时，使用user_id=1（管理员）的Cookie
+    admin_cookies = PlatformCookie.query.filter_by(
+        user_id=1,
+        platform=platform
+    ).all()
+    if admin_cookies:
+        import random
+        selected = random.choice(admin_cookies)
+        return selected.cookie
+
+    # 最后才用环境变量配置
+    if platform == 'bilibili':
+        return current_app.config.get('BILIBILI_COOKIE', '')
+    elif platform == 'weibo':
+        return current_app.config.get('WEIBO_COOKIE', '')
+    return ''
 
 
 def get_random_proxy():
@@ -66,6 +83,51 @@ def get_random_proxy():
             selected = random.choice(proxies)
             return selected.proxy_url
     return None
+
+
+def iter_proxies():
+    """无限迭代可用代理，按随机顺序循环"""
+    user_id = get_current_user_id()
+    if not user_id:
+        return
+
+    from ..models import ProxyIP
+
+    proxies = ProxyIP.query.filter_by(
+        user_id=user_id,
+        is_active=True
+    ).all()
+
+    if not proxies:
+        return
+
+    import random
+    queue = proxies.copy()
+    random.shuffle(queue)
+    index = 0
+
+    while True:
+        if index >= len(queue):
+            # 所有代理都试过了，打乱重新来
+            random.shuffle(queue)
+            index = 0
+        yield queue[index]
+        index += 1
+
+
+def mark_proxy_failed(proxy_id):
+    """标记代理失败，增加失败计数"""
+    if not proxy_id:
+        return
+    proxy = ProxyIP.query.get(proxy_id)
+    if proxy:
+        proxy.fail_count = (proxy.fail_count or 0) + 1
+        proxy.success_count = max(0, (proxy.success_count or 0) - 1)
+        # 连续失败3次则禁用
+        if proxy.fail_count >= 3:
+            proxy.is_active = False
+            print(f"代理 {proxy.ip}:{proxy.port} 连续失败3次，已自动禁用")
+        db.session.commit()
 
 
 @api_bp.route('/videos', methods=['GET'])
@@ -182,20 +244,102 @@ def refresh_video(video_id):
     if video.user_id and video.user_id != user_id and not is_admin():
         return jsonify({'error': '无权限操作'}), 403
 
-    if video.platform != 'bilibili':
-        return jsonify({'error': '暂只支持B站视频刷新'}), 400
+    if video.platform not in ('bilibili', 'weibo'):
+        return jsonify({'error': '暂只支持B站和微博视频刷新'}), 400
 
     # 是否强制爬取评论弹幕
     force_crawl = request.args.get('force_crawl', '0') == '1'
 
-    # 使用随机Cookie和代理
-    cookie = get_user_cookie()
-    proxy = get_random_proxy()
-    spider = BilibiliSpider(cookie=cookie, proxy=proxy)
+    # 使用Cookie
+    cookie = get_user_cookie(platform=video.platform)
+    print(f"[DEBUG] get_user_cookie('{video.platform}') = '{cookie[:30] if cookie else 'EMPTY'}...'")
+
+    # 代理轮换：连续3次失败则停止
+    proxy_iter = iter_proxies()
+    consecutive_failures = 0
+    current_proxy = None
+    current_proxy_id = None
+
+    # 根据平台选择爬虫类
+    use_proxy_for_spider = True  # 默认使用代理
+    if video.platform == 'bilibili':
+        spider_cls = BilibiliSpider
+    elif video.platform == 'weibo':
+        from ..spiders.weibo import WeiboSpider
+        spider_cls = WeiboSpider
+        use_proxy_for_spider = False  # 微博不使用代理
+    else:
+        return jsonify({'error': '不支持的平台'}), 400
+
+    # 尝试获取下一个可用的代理
+    def get_next_proxy():
+        nonlocal current_proxy, current_proxy_id
+        # 微博不使用代理
+        if video.platform == 'weibo':
+            return None
+        try:
+            proxy_obj = next(proxy_iter)
+            current_proxy = proxy_obj.proxy_url
+            current_proxy_id = proxy_obj.id
+            return proxy_obj.proxy_url
+        except StopIteration:
+            return None
+
+    # 自动尝试爬取，自动切换代理
+    def try_spider_call(func, *args, **kwargs):
+        """尝试调用爬虫方法，失败时自动切换代理重试"""
+        nonlocal consecutive_failures, current_proxy_id, current_proxy
+
+        # 微博不使用代理
+        if video.platform == 'weibo':
+            proxy = None
+            current_proxy = None
+            current_proxy_id = None
+        else:
+            # 获取初始代理
+            proxy = get_next_proxy() if not current_proxy else current_proxy
+
+        while True:
+            spider = spider_cls(cookie=cookie, proxy=proxy, use_proxy=use_proxy_for_spider)
+
+            try:
+                result = func(spider, *args, **kwargs)
+                # 成功，重置失败计数
+                consecutive_failures = 0
+                return result, None
+
+            except Exception as e:
+                error_msg = str(e)
+
+                # 代理相关错误
+                if any(x in error_msg.lower() for x in ['proxy', 'timeout', 'connection', 'tunnel', '407', 'timeout']):
+                    # 标记当前代理失败
+                    if current_proxy_id:
+                        mark_proxy_failed(current_proxy_id)
+                        print(f"代理 {current_proxy} 失败: {error_msg}")
+
+                    consecutive_failures += 1
+
+                    if consecutive_failures >= 3:
+                        return None, f"代理连续失败3次，请更新代理池。错误: {error_msg[:100]}"
+
+                    # 尝试下一个代理
+                    proxy = get_next_proxy()
+                    if proxy is None:
+                        return None, f"无可用代理，请添加新代理。错误: {error_msg[:100]}"
+                    print(f"切换到代理: {proxy}")
+                    continue
+
+                # 非代理错误，直接抛出
+                return None, error_msg
 
     try:
         # 1. 更新视频基本信息
-        info = spider.get_video_info(video.platform_id)
+        info_result = try_spider_call(lambda s: s.get_video_info(video.platform_id))
+        if info_result[0] is None:
+            return jsonify({'error': f'获取视频信息失败: {info_result[1]}'}), 500
+
+        info = info_result[0]
         video.title = info['title']
         video.author = info['author']
         video.cover = info['cover']
@@ -203,7 +347,12 @@ def refresh_video(video_id):
         db.session.commit()
 
         # 2. 获取最新统计
-        stats = spider.get_video_stats(video.platform_id)
+        stats_result = try_spider_call(lambda s: s.get_video_stats(video.platform_id))
+        print(f"[DEBUG] stats_result = {stats_result}")
+        if stats_result[0] is None:
+            return jsonify({'error': f'获取统计数据失败: {stats_result[1]}'}), 500
+        stats = stats_result[0]
+        print(f"[DEBUG] stats = {stats}")
 
         # 3. 更新或创建今日统计
         today = date.today()
@@ -266,28 +415,28 @@ def refresh_video(video_id):
             # 强制爬取：先删除旧数据，再重新爬取
             Comment.query.filter_by(video_id=video.id).delete()
             Danmaku.query.filter_by(video_id=video.id).delete()
-            try:
-                crawl_data = spider.crawl_comments_and_danmaku(
-                    video.platform_id,
-                    max_comments=max_comments,
-                    max_danmaku=max_danmaku
-                )
+            crawl_data_result = try_spider_call(
+                lambda s: s.crawl_comments_and_danmaku(video.platform_id, max_comments=max_comments, max_danmaku=max_danmaku)
+            )
+            if crawl_data_result[0] is None:
+                crawl_result['error'] = crawl_data_result[1]
+            else:
+                crawl_data = crawl_data_result[0]
                 _save_comments_and_danmaku(video.id, crawl_data)
                 crawl_result['comments'] = len(crawl_data.get('comments', []))
                 crawl_result['danmaku'] = len(crawl_data.get('danmaku', []))
-            except Exception as e:
-                crawl_result['error'] = str(e)
         else:
             # 普通刷新：只爬取还没有的数据
             existing_comments = Comment.query.filter_by(video_id=video.id).count()
             existing_danmaku = Danmaku.query.filter_by(video_id=video.id).count()
 
-            try:
-                crawl_data = spider.crawl_comments_and_danmaku(
-                    video.platform_id,
-                    max_comments=max_comments,
-                    max_danmaku=max_danmaku
-                )
+            crawl_data_result = try_spider_call(
+                lambda s: s.crawl_comments_and_danmaku(video.platform_id, max_comments=max_comments, max_danmaku=max_danmaku)
+            )
+            if crawl_data_result[0] is None:
+                crawl_result['error'] = crawl_data_result[1]
+            else:
+                crawl_data = crawl_data_result[0]
 
                 # 增量保存评论：检查是否已存在，避免重复
                 saved_comments = 0
@@ -359,8 +508,6 @@ def refresh_video(video_id):
                     db.session.add(danmaku)
                     saved_danmaku += 1
                 crawl_result['danmaku'] = saved_danmaku
-            except Exception as e:
-                crawl_result['error'] = str(e)
 
         db.session.commit()
 
@@ -379,7 +526,10 @@ def refresh_video(video_id):
         })
 
     except Exception as e:
+        import traceback
         db.session.rollback()
+        print(f"[ERROR] Refresh failed: {e}")
+        print(f"[ERROR] Traceback: {traceback.format_exc()}")
         return jsonify({'error': f'刷新失败: {str(e)}'}), 500
 
 
@@ -408,13 +558,13 @@ def analyze_url():
     # 获取当前用户ID（可选）
     user_id = get_current_user_id()
 
-    # 优先使用用户自己的Cookie
-    cookie = get_user_cookie()
-
     try:
         platform, platform_id = parse_video_url(url)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
+
+    # 优先使用用户自己的Cookie（根据平台选择）
+    cookie = get_user_cookie(platform=platform)
 
     # 检查数据库是否已有
     video = Video.query.filter_by(platform=platform, platform_id=platform_id).first()
@@ -426,7 +576,13 @@ def analyze_url():
             return jsonify({'error': f'不支持的平台: {platform}'}), 400
 
         proxy = get_random_proxy()
-        spider = spider_cls(cookie=cookie, proxy=proxy)
+        # 微博不使用代理
+        if platform == 'weibo':
+            proxy = None
+            use_proxy = False
+        else:
+            use_proxy = True
+        spider = spider_cls(cookie=cookie, proxy=proxy, use_proxy=use_proxy)
 
         try:
             info = spider.get_video_info(platform_id)
@@ -447,7 +603,7 @@ def analyze_url():
             db.session.add(stat)
 
             # 爬取评论和弹幕（动态上限）
-            if platform == 'bilibili':
+            if platform in ('bilibili', 'weibo'):
                 try:
                     actual_comment = stats.get('comment_count', 0)
                     actual_danmaku = stats.get('danmaku_count', 0)
@@ -653,6 +809,23 @@ def api_video_heat_trend(video_id):
         trend = viz.get_heat_trend(video, conn)
 
     return jsonify(trend)
+
+
+@api_bp.route('/videos/<int:video_id>/heat-dashboard', methods=['GET'])
+def api_video_heat_dashboard(video_id):
+    """获取热度仪表盘（微博特有 - 热度公式分解）"""
+    video = Video.query.get_or_404(video_id)
+
+    viz = get_platform_viz(video.platform)
+
+    # 微博特有端点，其他平台返回空
+    if video.platform != 'weibo':
+        return jsonify({})
+
+    with db.session.connection() as conn:
+        dashboard = viz.get_heat_dashboard(video, conn)
+
+    return jsonify(dashboard)
 
 
 @api_bp.route('/videos/<int:video_id>/comments', methods=['GET'])

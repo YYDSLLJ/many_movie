@@ -201,6 +201,13 @@
             font-size: 9px;
             color: white;
             font-weight: 600;
+            overflow: hidden;
+        }
+
+        .author-face img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
 
         .author-name { font-size: 11px; color: var(--cyan); font-weight: 500; }
@@ -383,6 +390,63 @@
             color: var(--text-muted);
             margin-top: 4px;
             text-align: right;
+        }
+
+        .heat-formula {
+            background: var(--surface);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        .formula-main {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+            font-family: 'Outfit', sans-serif;
+            font-size: 12px;
+        }
+
+        .formula-value {
+            font-size: 16px;
+            font-weight: 700;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .formula-eq {
+            color: var(--text-muted);
+            margin: 0 2px;
+        }
+
+        .formula-base { color: var(--cyan); }
+        .formula-trend { color: var(--gold); }
+        .formula-decay { color: var(--magenta); }
+        .formula-op { color: var(--text-muted); margin: 0 1px; }
+
+        .formula-legend {
+            display: flex;
+            gap: 10px;
+            margin-top: 6px;
+            font-size: 8px;
+            color: var(--text-muted);
+        }
+
+        .legend-item { display: flex; align-items: center; gap: 3px; }
+        .legend-item .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .legend-item .dot.cyan { background: var(--cyan); }
+        .legend-item .dot.gold { background: var(--gold); }
+        .legend-item .dot.magenta { background: var(--magenta); }
+
+        .heat-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 8px;
+            color: var(--text-muted);
+            margin-top: 6px;
         }
 
         .refresh-btn {
@@ -743,6 +807,31 @@
 
         .hotspot-comment .user { color: var(--cyan); }
 
+        .interaction-breakdown { height: 120px; }
+
+        .heat-formula-legend {
+            margin-top: 8px;
+            padding: 8px 10px;
+            background: var(--surface);
+            border-radius: 6px;
+        }
+
+        .formula-weight {
+            display: flex;
+            gap: 10px;
+            font-size: 9px;
+            color: var(--text-muted);
+            flex-wrap: wrap;
+        }
+
+        .weight-label { color: var(--text-secondary); }
+
+        .weight-item {
+            padding: 2px 6px;
+            background: var(--card);
+            border-radius: 4px;
+        }
+
         .hot-comments-list {
             display: flex;
             flex-direction: column;
@@ -821,6 +910,11 @@
             background: var(--cyan-dim);
             border-radius: 4px;
             color: var(--cyan);
+        }
+
+        .comment-time {
+            font-size: 10px;
+            color: var(--text-muted);
         }
 
         .comment-sentiment {
@@ -937,15 +1031,16 @@
                 <aside class="sidebar">
                     <div class="card video-card">
                         <div class="cover-wrap">
-                            <img v-if="video.cover" :src="video.cover" class="cover" referrerpolicy="no-referrer" :alt="video.title">
+                            <img v-if="video.cover" :src="video.cover" class="cover" :alt="video.title">
                             <div v-else class="cover-placeholder"><span class="icon">🎬</span><span>暂无封面</span></div>
                         </div>
                         <div class="info">
                             <h2 class="title">{{ video.title }}</h2>
                             <div class="author">
-                                <div class="author-face">{{ (video.author || 'U')[0] }}</div>
+                                <img v-if="video.author_face" :src="video.author_face" class="author-face" referrerpolicy="no-referrer" @error="handleCoverError">
+                                <div v-else class="author-face">{{ (video.author || 'U')[0] }}</div>
                                 <span class="author-name">{{ video.author }}</span>
-                                <span class="platform-badge">{{ video.platform === 'bilibili' ? 'B站' : '抖音' }}</span>
+                                <span class="platform-badge">{{ video.platform === 'bilibili' ? 'B站' : '微博' }}</span>
                             </div>
                             <a :href="video.url" target="_blank" class="video-link">
                                 <span class="link-icon">🔗</span>
@@ -953,24 +1048,86 @@
                             </a>
                         </div>
                         <div class="stats-grid">
-                            <div class="stat-box">
-                                <div class="value">{{ fmt(stats.view_count) }}</div>
-                                <div class="label">播放</div>
+                            <template v-if="video.platform === 'weibo'">
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.view_count) }}</div>
+                                    <div class="label">播放</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.like_count) }}</div>
+                                    <div class="label">点赞</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.comment_count) }}</div>
+                                    <div class="label">评论</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.share_count) }}</div>
+                                    <div class="label">转发</div>
+                                </div>
+                            </template>
+                            <template v-else>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.view_count) }}</div>
+                                    <div class="label">播放</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.like_count) }}</div>
+                                    <div class="label">点赞</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.coin_count) }}</div>
+                                    <div class="label">投币</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="value">{{ fmt(stats.collect_count) }}</div>
+                                    <div class="label">收藏</div>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="heat-card" v-if="video.platform === 'weibo'">
+                            <div class="heat-label" style="margin-bottom: 8px;">热度分析</div>
+                            <div class="heat-formula">
+                                <div class="formula-main">
+                                    <span class="formula-value">{{ heatDashboard.heat || 0 }}</span>
+                                    <span class="formula-eq">=</span>
+                                    <span class="formula-base" :title="'基础分: log(1+加权总和)'">{{ heatDashboard.base_interaction || 0 }}</span>
+                                    <span class="formula-op">×</span>
+                                    <span class="formula-trend" :title="'趋势分: 新内容1.5，高于均值加速'">{{ heatDashboard.trend_score || 0 }}</span>
+                                    <span class="formula-op">×</span>
+                                    <span class="formula-decay" :title="'衰减分: 1/(1+log(1+天数/7))'">{{ heatDashboard.decay || 0 }}</span>
+                                </div>
+                                <div class="formula-legend">
+                                    <span class="legend-item"><span class="dot cyan"></span>基础</span>
+                                    <span class="legend-item"><span class="dot gold"></span>趋势</span>
+                                    <span class="legend-item"><span class="dot magenta"></span>衰减</span>
+                                </div>
                             </div>
-                            <div class="stat-box">
-                                <div class="value">{{ fmt(stats.like_count) }}</div>
-                                <div class="label">点赞</div>
+                            <div class="heat-row" style="margin-top: 10px;">
+                                <div class="heat-main">
+                                    <div class="heat-label">当前热度</div>
+                                    <div class="heat-value" style="font-size: 22px;">{{ heatDashboard.heat || 0 }}</div>
+                                </div>
+                                <div class="heat-peak">
+                                    <div class="peak-label">巅峰</div>
+                                    <div class="peak-value">{{ heatTrend.peak || 0 }}</div>
+                                    <div class="peak-day" v-if="heatTrend.peak_day">
+                                        Day{{ heatTrend.peak_day }}
+                                        <span v-if="heatTrend.estimated" style="color: var(--gold)">估</span>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="stat-box">
-                                <div class="value">{{ fmt(stats.coin_count) }}</div>
-                                <div class="label">投币</div>
+                            <div class="heat-bar">
+                                <div class="heat-bar-fill" :style="{ width: heatPercent + '%' }"></div>
                             </div>
-                            <div class="stat-box">
-                                <div class="value">{{ fmt(stats.collect_count) }}</div>
-                                <div class="label">收藏</div>
+                            <div class="heat-percent">{{ heatPercent }}%</div>
+                            <div class="heat-meta" v-if="heatDashboard.days_old">
+                                <span>发布 {{ heatDashboard.days_old }} 天</span>
+                                <span v-if="heatDashboard.current_activity">今日 {{ heatDashboard.current_activity }} 条评论</span>
                             </div>
                         </div>
-                        <div class="heat-card">
+
+                        <div class="heat-card" v-else>
                             <div class="heat-row">
                                 <div class="heat-main">
                                     <div class="heat-label">综合热度</div>
@@ -996,12 +1153,12 @@
                             <button class="clear-btn" @click="clearFilter">✕</button>
                         </div>
 
-                        <button class="refresh-btn" v-if="isMine || isAdmin" @click="refreshData" :disabled="refreshing">
+                        <button class="refresh-btn" @click="refreshData" :disabled="refreshing">
                             <span v-if="!refreshing">🔄</span>
                             <span v-else class="spinner-small"></span>
                             <span>{{ refreshing ? '更新中...' : '更新数据' }}</span>
                         </button>
-                        <button class="force-crawl-btn" v-if="isMine || isAdmin" @click="forceCrawlData" :disabled="refreshing">
+                        <button class="force-crawl-btn" @click="forceCrawlData" :disabled="refreshing">
                             <span v-if="!refreshing">🔁</span>
                             <span v-else class="spinner-small"></span>
                             <span>{{ refreshing ? '爬取中...' : '强制爬取' }}</span>
@@ -1064,9 +1221,53 @@
                         <div class="chart-container" ref="heatTrendRef"></div>
                     </div>
 
-                    <!-- 色环 + 等级 -->
+                    <!-- 互动构成 + 情感分析 -->
                     <div class="charts-row">
-                        <div class="chart-card">
+                        <!-- 微博：互动构成分解 -->
+                        <div class="chart-card" v-if="video.platform === 'weibo'">
+                            <div class="chart-header">
+                                <div>
+                                    <div class="chart-title">互动构成</div>
+                                    <div class="chart-subtitle">点赞 / 评论 / 转发 加权分解</div>
+                                </div>
+                            </div>
+                            <div class="interaction-breakdown" ref="interactionBreakdownRef"></div>
+                            <div class="heat-formula-legend">
+                                <div class="formula-weight">
+                                    <span class="weight-label">权重：</span>
+                                    <span class="weight-item" v-if="heatDashboard.weights">
+                                        点赞×{{ heatDashboard.weights.like || 1 }}
+                                    </span>
+                                    <span class="weight-item">
+                                        评论×{{ heatDashboard.weights.comment || 2 }}
+                                    </span>
+                                    <span class="weight-item">
+                                        转发×{{ heatDashboard.weights.share || 5 }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="sentiment-note">
+                                <strong>情感评分标准：</strong>基于 SnowNLP 语义分析，<span style="color: var(--green)">正面</span> > 0.6、
+                                <span style="color: var(--text-muted)">中性</span> 0.4-0.6、<span style="color: var(--red)">负面</span> < 0.4
+                            </div>
+                            <div class="sentiment-examples" v-if="sentimentExamples">
+                                <div class="sentiment-example positive" v-if="sentimentExamples.正面">
+                                    <div class="ex-label">✓ 正面示例</div>
+                                    <div class="ex-text">{{ sentimentExamples.正面 }}</div>
+                                </div>
+                                <div class="sentiment-example neutral" v-if="sentimentExamples.中性">
+                                    <div class="ex-label">— 中性示例</div>
+                                    <div class="ex-text">{{ sentimentExamples.中性 }}</div>
+                                </div>
+                                <div class="sentiment-example negative" v-if="sentimentExamples.负面">
+                                    <div class="ex-label">✕ 负面示例</div>
+                                    <div class="ex-text">{{ sentimentExamples.负面 }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- B站：色环 -->
+                        <div class="chart-card" v-else>
                             <div class="chart-header">
                                 <div>
                                     <div class="chart-title">互动与内容</div>
@@ -1081,13 +1282,16 @@
                                 <div class="ring-item">
                                     <div class="ring-chart" ref="triChartRef"></div>
                                     <div class="ring-label">内容</div>
-                                    <div class="ring-unit">{{ (summary.tri.播放量 || 0) >= 10000 ? '播放: 万' : '播放' }}</div>
+                                    <div class="ring-unit">
+                                        <span v-if="summary.tri.播放量">播放: {{ (summary.tri.播放量 || 0) >= 10000 ? '万' : '' }}</span>
+                                        <span v-else-if="summary.tri.评论数">评/转/赞</span>
+                                    </div>
                                 </div>
                                 <div class="ring-item">
                                     <div class="ring-chart" ref="commentSentimentRef"></div>
                                     <div class="ring-label">评论情感</div>
                                 </div>
-                                <div class="ring-item">
+                                <div class="ring-item" v-if="video.platform !== 'weibo'">
                                     <div class="ring-chart" ref="danmakuSentimentRef"></div>
                                     <div class="ring-label">弹幕情感</div>
                                 </div>
@@ -1129,8 +1333,10 @@
                         <div class="chart-card">
                             <div class="chart-header">
                                 <div>
-                                    <div class="chart-title">弹幕时间分布</div>
-                                    <div class="chart-subtitle">弹幕在视频内出现的时间密度</div>
+                                    <div class="chart-title" v-if="video.platform === 'weibo'">评论时间分布</div>
+                                    <div class="chart-title" v-else>弹幕时间分布</div>
+                                    <div class="chart-subtitle" v-if="video.platform === 'weibo'">评论在视频生命周期内的时间密度</div>
+                                    <div class="chart-subtitle" v-else>弹幕在视频内出现的时间密度</div>
                                 </div>
                             </div>
                             <div class="danmaku-density" ref="invideoRef"></div>
@@ -1140,7 +1346,8 @@
                             <div class="chart-header">
                                 <div>
                                     <div class="chart-title">发布时间分布</div>
-                                    <div class="chart-subtitle">评论与弹幕发布时间趋势</div>
+                                    <div class="chart-subtitle" v-if="video.platform === 'weibo'">评论发布时间趋势</div>
+                                    <div class="chart-subtitle" v-else>评论与弹幕发布时间趋势</div>
                                 </div>
                             </div>
                             <div class="danmaku-density" ref="timelineRef"></div>
@@ -1151,15 +1358,17 @@
                     <div class="chart-card">
                         <div class="chart-header">
                             <div>
-                                <div class="chart-title">弹幕热点时段</div>
-                                <div class="chart-subtitle">高密度弹幕时间区域</div>
+                                <div class="chart-title" v-if="video.platform === 'weibo'">评论热点时段</div>
+                                <div class="chart-title" v-else>弹幕热点时段</div>
+                                <div class="chart-subtitle" v-if="video.platform === 'weibo'">高密度评论时间区域</div>
+                                <div class="chart-subtitle" v-else>高密度弹幕时间区域</div>
                             </div>
                         </div>
                         <div class="hotspots-scroll">
                             <div v-for="seg in (segments || [])" :key="seg.time_start" class="hotspot-card">
                                 <div class="hotspot-header">
                                     <div class="hotspot-time">{{ seg.time_start_str }}</div>
-                                    <div class="hotspot-count">{{ seg.count }} 条弹幕</div>
+                                    <div class="hotspot-count">{{ seg.count }} {{ video.platform === 'weibo' ? '条评论' : '条弹幕' }}</div>
                                 </div>
                                 <div class="hotspot-bar">
                                     <div class="bar-pos" :style="{ width: getSentimentWidth(seg, 'pos') }"></div>
@@ -1191,7 +1400,8 @@
                                             <span class="user-icon">👤</span>
                                             {{ comment.user_name }}
                                         </span>
-                                        <span class="comment-level">Lv.{{ comment.user_level }}</span>
+                                        <span class="comment-time" v-if="comment.created_at">{{ fmtTime(comment.created_at) }}</span>
+                                        <span class="comment-level" v-if="comment.user_level > 0">Lv.{{ comment.user_level }}</span>
                                         <span class="comment-sentiment" :class="'sent-' + (comment.sentiment === 1 ? 'pos' : comment.sentiment === -1 ? 'neg' : 'neu')">
                                             {{ getSentimentLabel(comment.sentiment) }}
                                         </span>
@@ -1230,6 +1440,7 @@
                 const hotComments = ref([]);
                 const isMine = ref(false);
                 const isAdmin = ref(false);
+                const heatDashboard = ref({});
 
                 const selectedRegion = ref('');
                 const rankCollapsed = ref(false);
@@ -1244,6 +1455,7 @@
                 const heatTrendRef = ref(null);
                 const invideoRef = ref(null);
                 const timelineRef = ref(null);
+                const interactionBreakdownRef = ref(null);
 
                 // 主题
                 function toggleTheme() {
@@ -1311,6 +1523,21 @@
                     if (n >= 10000) return (n / 10000).toFixed(1) + 'w';
                     if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
                     return n.toString();
+                }
+
+                function fmtTime(ts) {
+                    if (!ts) return '';
+                    const d = new Date(ts * 1000);
+                    const month = String(d.getMonth() + 1).padStart(2, '0');
+                    const day = String(d.getDate()).padStart(2, '0');
+                    const hour = String(d.getHours()).padStart(2, '0');
+                    const min = String(d.getMinutes()).padStart(2, '0');
+                    return `${month}-${day} ${hour}:${min}`;
+                }
+
+                // 封面图片加载失败时隐藏
+                function handleCoverError(e) {
+                    e.target.style.display = 'none';
                 }
 
                 function toggleRank() {
@@ -1441,7 +1668,11 @@
                                 type: 'pie', radius: ['45%', '72%'],
                                 center: ['50%', '50%'],
                                 label: { show: false },
-                                data: [
+                                data: video.value.platform === 'weibo' ? [
+                                    { name: '评论', value: summary.value.tri.评论数 || 1, itemStyle: { color: c.cyan } },
+                                    { name: '转发', value: summary.value.tri.转发数 || 1, itemStyle: { color: c.magenta } },
+                                    { name: '点赞', value: summary.value.tri.点赞数 || 1, itemStyle: { color: c.gold } }
+                                ] : [
                                     { name: '评论', value: summary.value.tri.评论数 || 1, itemStyle: { color: c.cyan } },
                                     { name: '弹幕', value: summary.value.tri.弹幕数 || 1, itemStyle: { color: c.magenta } },
                                     { name: '播放', value: Math.max(1, (summary.value.tri.播放量 || 0) >= 10000 ? Math.round((summary.value.tri.播放量 || 0) / 10000 * 10) / 10 : (summary.value.tri.播放量 || 0)), itemStyle: { color: c.gold } }
@@ -1460,7 +1691,12 @@
                                 type: 'pie', radius: ['45%', '72%'],
                                 center: ['50%', '50%'],
                                 label: { show: false },
-                                data: [
+                                data: video.value.platform === 'weibo' ? [
+                                    { name: '播放', value: Math.max(1, (summary.value.quad && summary.value.quad.播放量) || 1), itemStyle: { color: c.gold } },
+                                    { name: '点赞', value: Math.max(1, (summary.value.quad && summary.value.quad.点赞) || 1), itemStyle: { color: c.red } },
+                                    { name: '评论', value: Math.max(1, (summary.value.quad && summary.value.quad.评论) || 1), itemStyle: { color: c.cyan } },
+                                    { name: '转发', value: Math.max(1, (summary.value.quad && summary.value.quad.转发) || 1), itemStyle: { color: c.magenta } }
+                                ] : [
                                     { name: '点赞', value: (s.like_count || 0) || 1, itemStyle: { color: c.red } },
                                     { name: '投币', value: (s.coin_count || 0) || 1, itemStyle: { color: c.gold } },
                                     { name: '收藏', value: (s.collect_count || 0) || 1, itemStyle: { color: c.green } },
@@ -1489,8 +1725,8 @@
                         });
                     }
 
-                    // 弹幕情感
-                    if (danmakuSentimentRef.value) {
+                    // 弹幕情感（B站特有）
+                    if (danmakuSentimentRef.value && video.value.platform !== 'weibo') {
                         const ds = echarts.init(danmakuSentimentRef.value);
                         ds.setOption({
                             backgroundColor: 'transparent',
@@ -1566,7 +1802,11 @@
                                 type: 'pie', radius: ['45%', '72%'],
                                 center: ['50%', '50%'],
                                 label: { show: false },
-                                data: [
+                                data: video.value.platform === 'weibo' ? [
+                                    { name: '评论', value: summary.value.tri.评论数 || 1, itemStyle: { color: c.cyan } },
+                                    { name: '转发', value: summary.value.tri.转发数 || 1, itemStyle: { color: c.magenta } },
+                                    { name: '点赞', value: summary.value.tri.点赞数 || 1, itemStyle: { color: c.gold } }
+                                ] : [
                                     { name: '评论', value: summary.value.tri.评论数 || 1, itemStyle: { color: c.cyan } },
                                     { name: '弹幕', value: summary.value.tri.弹幕数 || 1, itemStyle: { color: c.magenta } },
                                     { name: '播放', value: Math.max(1, (summary.value.tri.播放量 || 0) >= 10000 ? Math.round((summary.value.tri.播放量 || 0) / 10000 * 10) / 10 : (summary.value.tri.播放量 || 0)), itemStyle: { color: c.gold } }
@@ -1585,7 +1825,12 @@
                                 type: 'pie', radius: ['45%', '72%'],
                                 center: ['50%', '50%'],
                                 label: { show: false },
-                                data: [
+                                data: video.value.platform === 'weibo' ? [
+                                    { name: '播放', value: Math.max(1, summary.value.quad && summary.value.quad.播放量) || 1, itemStyle: { color: c.gold } },
+                                    { name: '点赞', value: Math.max(1, summary.value.quad && summary.value.quad.点赞) || 1, itemStyle: { color: c.red } },
+                                    { name: '评论', value: Math.max(1, summary.value.quad && summary.value.quad.评论) || 1, itemStyle: { color: c.cyan } },
+                                    { name: '转发', value: Math.max(1, summary.value.quad && summary.value.quad.转发) || 1, itemStyle: { color: c.magenta } }
+                                ] : [
                                     { name: '点赞', value: summary.value.quad.点赞 || 1, itemStyle: { color: c.red } },
                                     { name: '投币', value: summary.value.quad.投币 || 1, itemStyle: { color: c.gold } },
                                     { name: '收藏', value: summary.value.quad.收藏 || 1, itemStyle: { color: c.green } },
@@ -1615,8 +1860,8 @@
                         });
                     }
 
-                    // 弹幕情感
-                    if (danmakuSentimentRef.value) {
+                    // 弹幕情感（B站特有）
+                    if (danmakuSentimentRef.value && video.value.platform !== 'weibo') {
                         const ds = echarts.init(danmakuSentimentRef.value);
                         const dsd = sentiment.value.danmaku || {};
                         ds.setOption({
@@ -1676,6 +1921,31 @@
                         });
                     }
 
+                    // 微博互动构成分解
+                    if (interactionBreakdownRef.value && video.value.platform === 'weibo') {
+                        const ib = echarts.init(interactionBreakdownRef.value);
+                        const hd = heatDashboard.value || {};
+                        const breakdown = hd.interaction_breakdown || {};
+                        const barData = [
+                            { name: '点赞', value: breakdown['点赞'] || 0, itemStyle: { color: c.cyan } },
+                            { name: '评论', value: breakdown['评论'] || 0, itemStyle: { color: c.magenta } },
+                            { name: '转发', value: breakdown['转发'] || 0, itemStyle: { color: c.gold } }
+                        ];
+                        ib.setOption({
+                            backgroundColor: 'transparent',
+                            tooltip: { trigger: 'axis', formatter: '{b}: {c} (加权)' },
+                            grid: { left: 50, right: 20, top: 5, bottom: 5 },
+                            xAxis: { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.textMuted, fontSize: 9 } },
+                            yAxis: { type: 'category', data: barData.map(d => d.name), axisLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.textMuted, fontSize: 10 } },
+                            series: [{
+                                type: 'bar',
+                                data: barData.map(d => d.value),
+                                itemStyle: { color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: c.cyan }, { offset: 1, color: c.magenta }] } },
+                                barRadius: [0, 4, 4, 0]
+                            }]
+                        });
+                    }
+
                     // 热度趋势
                     if (heatTrendRef.value) {
                         const ht = echarts.init(heatTrendRef.value);
@@ -1719,11 +1989,13 @@
                         tl.setOption({
                             backgroundColor: 'transparent',
                             tooltip: { trigger: 'axis' },
-                            legend: { data: ['评论', '弹幕'], textStyle: { color: c.textMuted, fontSize: 9 }, top: 0 },
+                            legend: { data: video.value.platform === 'weibo' ? ['评论'] : ['评论', '弹幕'], textStyle: { color: c.textMuted, fontSize: 9 }, top: 0 },
                             grid: { left: 35, right: 10, top: 25, bottom: 20 },
                             xAxis: { type: 'category', data: timeline.value.x || [], axisLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.textMuted, fontSize: 8 } },
                             yAxis: { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.textMuted } },
-                            series: [
+                            series: video.value.platform === 'weibo' ? [
+                                { name: '评论', type: 'line', data: timeline.value.comments || [], lineStyle: { color: c.cyan, width: 2 }, itemStyle: { color: c.cyan }, smooth: true, areaStyle: { color: c.cyan + '25' } }
+                            ] : [
                                 { name: '评论', type: 'line', data: timeline.value.comments || [], lineStyle: { color: c.cyan, width: 2 }, itemStyle: { color: c.cyan }, smooth: true, areaStyle: { color: c.cyan + '25' } },
                                 { name: '弹幕', type: 'line', data: timeline.value.danmaku || [], lineStyle: { color: c.magenta, width: 2 }, itemStyle: { color: c.magenta }, smooth: true, areaStyle: { color: c.magenta + '25' } }
                             ]
@@ -1863,7 +2135,11 @@
                 // 强制爬取（重新爬取评论和弹幕）
                 async function forceCrawlData() {
                     if (refreshing.value) return;
-                    if (!confirm('强制爬取将删除现有评论和弹幕数据，重新从B站获取。确定要继续吗？')) return;
+                    const isWeibo = video.value.platform === 'weibo';
+                    const msg = isWeibo
+                        ? '强制爬取将删除现有评论数据，重新从微博获取。确定要继续吗？'
+                        : '强制爬取将删除现有评论和弹幕数据，重新从B站获取。确定要继续吗？';
+                    if (!confirm(msg)) return;
                     refreshing.value = true;
                     try {
                         const id = window.location.pathname.split('/').pop();
@@ -1880,7 +2156,12 @@
                             alert('爬取失败: ' + data.error);
                         } else {
                             await loadData(id);
-                            const msg = data.crawled ? `爬取完成！评论: ${data.crawled.comments || 0}, 弹幕: ${data.crawled.danmaku || 0}` : '数据更新成功！';
+                            const isWeibo = video.value.platform === 'weibo';
+                            const msg = data.crawled
+                                ? isWeibo
+                                    ? `爬取完成！评论: ${data.crawled.comments || 0}`
+                                    : `爬取完成！评论: ${data.crawled.comments || 0}, 弹幕: ${data.crawled.danmaku || 0}`
+                                : '数据更新成功！';
                             alert(msg);
                         }
                     } catch (e) {
@@ -1912,7 +2193,13 @@
                     isMine.value = d.is_mine || false;
                     isAdmin.value = d.is_admin || false;
                     stats.value = d.stats || {};
-                    summary.value = sum || { tri: {}, quad: {} };
+                    summary.value = sum || { tri: {}, quad: {}, interactions: {}, totals: {} };
+
+                    // 微博额外获取热度仪表盘
+                    let hd = {};
+                    if (d.platform === 'weibo') {
+                        hd = await safeFetch(`/api/videos/${id}/heat-dashboard`);
+                    }
                     region.value = reg ? {
                         provinces: reg.provinces || [],
                         foreign: reg.foreign || [],
@@ -1939,6 +2226,7 @@
                     levels.value = lvl || [];
                     comments.value = cmt?.comments || [];
                     sentimentExamples.value = examples || null;
+                    heatDashboard.value = hd || {};
 
                     // 计算热门评论
                     if (comments.value.length > 0) {
@@ -1970,13 +2258,13 @@
 
                 return {
                     loading, refreshing, theme, video, stats, summary, region, gender, levels,
-                    sentiment, heatTrend, invideo, timeline, segments, topProvinces,
+                    sentiment, heatTrend, heatDashboard, invideo, timeline, segments, topProvinces,
                     heatScore, heatPercent, rankCollapsed, rankToggleText, rankPanelRef, selectedRegion,
                     sentimentExamples, hotComments,
-                    toggleRank, toggleTheme, fmt, getSentimentWidth, getSentimentLabel, refreshData, forceCrawlData,
+                    toggleRank, toggleTheme, fmt, fmtTime, getSentimentWidth, getSentimentLabel, refreshData, forceCrawlData,
                     selectRegion, clearFilter, onMapClick,
                     triChartRef, quadChartRef, commentSentimentRef, danmakuSentimentRef,
-                    genderChartRef, levelChartRef, heatTrendRef, invideoRef, timelineRef
+                    genderChartRef, levelChartRef, heatTrendRef, invideoRef, timelineRef, interactionBreakdownRef
                 };
             }
         }).mount('#app');

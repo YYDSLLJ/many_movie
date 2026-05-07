@@ -96,7 +96,7 @@
       margin-bottom: 8px;
     }
     .platform.bilibili { background: #00a1d6; }
-    .platform.douyin { background: #000; color: #fff; }
+    .platform.weibo { background: #000; color: #fff; }
     .video-card .title {
       font-size: 15px;
       line-height: 1.4;
@@ -156,7 +156,7 @@
         <select id="platform">
           <option value="">全部</option>
           <option value="bilibili">B站</option>
-          <option value="douyin">抖音</option>
+          <option value="weibo">微博</option>
         </select>
       </div>
       <div>
@@ -207,7 +207,7 @@
           <div class="video-card" onclick="location.href='/video/${v.id}'">
             <img class="cover" src="${v.cover || '/static/placeholder.png'}" alt="${v.title}">
             <div class="info">
-              <span class="platform ${v.platform}">${v.platform === 'bilibili' ? 'B站' : '抖音'}</span>
+              <span class="platform ${v.platform}">${v.platform === 'bilibili' ? 'B站' : '微博'}</span>
               <div class="title">${v.title || '无标题'}</div>
               <div class="meta">
                 <span>${v.author || '未知作者'}</span>

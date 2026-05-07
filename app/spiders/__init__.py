@@ -65,16 +65,16 @@ class SpiderRegistry:
 def parse_video_url(url):
     """解析视频URL，返回 (platform, platform_id)"""
     from .bilibili import BilibiliSpider
-    from .douyin import DouyinSpider
+    from .weibo import WeiboSpider
 
     # 尝试B站
     if BilibiliSpider.match(url):
         bvid = BilibiliSpider.extract_bvid(url)
         return ('bilibili', bvid)
 
-    # 尝试抖音
-    if DouyinSpider.match(url):
-        douyin_id = DouyinSpider.extract_id(url)
-        return ('douyin', douyin_id)
+    # 尝试微博
+    if WeiboSpider.match(url):
+        weibo_id = WeiboSpider.extract_id(url)
+        return ('weibo', weibo_id)
 
     raise ValueError(f"不支持的URL: {url}")

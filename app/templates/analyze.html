@@ -196,7 +196,7 @@
     <div class="tips">
       <h3>支持的链接格式</h3>
       <p><code>B站</code> https://www.bilibili.com/video/BV1xx411c7XZ</p>
-      <p><code>抖音</code> https://www.douyin.com/video/xxxxx (预留)</p>
+      <p><code>微博</code> https://www.weibo.com/video/xxxxx (预留)</p>
     </div>
   </div>
 
@@ -229,7 +229,7 @@
         document.getElementById('resultTitle').textContent = data.title || '无标题';
         document.getElementById('resultAuthor').textContent = `作者: ${data.author || '-'}`;
         document.getElementById('resultPlatform').textContent =
-          data.platform === 'bilibili' ? '平台: B站' : '平台: 抖音';
+          data.platform === 'bilibili' ? '平台: B站' : '平台: 微博';
         document.getElementById('resultLink').href = `/video/${data.id}`;
 
         document.getElementById('result').classList.add('show');

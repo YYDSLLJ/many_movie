@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 部署脚本
-将项目部署到远程服务器
+将项目部署到远程服务器 manymovies.xyz
 """
 
 set -e
@@ -36,10 +36,7 @@ cd /root/kui_project
 tar -xzf /tmp/kui_project.tar.gz
 
 # 安装Python依赖
-pip install -r requirements.txt
-
-# 创建数据库（如果不存在）
-mysql -u root -e "CREATE DATABASE IF NOT EXISTS kui_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+pip3 install -r requirements.txt
 
 echo "安装完成"
 EOF
@@ -47,15 +44,26 @@ EOF
 # 4. 重启服务
 echo "[4/4] 重启服务..."
 ssh $REMOTE_USER@$REMOTE_HOST << 'EOF'
-cd /root/kui_project
-
 # 杀死旧进程
 pkill -f "python.*run.py" || true
 
-# 启动新进程
-nohup python run.py > /var/log/kui.log 2>&1 &
+# 启动新进程（后台运行）
+cd /root/kui_project
+nohup python3 run.py > flask.log 2>&1 &
 
-echo "服务已启动"
+# 等待启动
+sleep 3
+
+# 检查进程
+if pgrep -f "python.*run.py" > /dev/null; then
+    echo "服务已启动"
+else
+    echo "启动失败，查看日志："
+    cat /root/kui_project/flask.log
+fi
 EOF
 
 echo "=== 部署完成 ==="
+echo ""
+echo "服务地址: http://120.24.224.245:8080"
+echo "域名: http://manymovies.xyz (需要配置Nginx)"

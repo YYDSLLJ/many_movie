@@ -482,7 +482,7 @@
             box-shadow: 0 0 20px rgba(251, 114, 153, 0.5);
         }
 
-        .video-platform.douyin {
+        .video-platform.weibo {
             background: rgba(0, 242, 234, 0.9);
             color: #000;
             box-shadow: 0 0 20px rgba(0, 242, 234, 0.5);
@@ -767,7 +767,7 @@
                 container.innerHTML = data.videos.map(v => `
                     <div class="video-card" onclick="window.location.href='/video/${v.id}'" style="cursor:pointer;">
                         <img class="video-cover" src="${v.cover || 'https://via.placeholder.com/400x200/0a1019/00d4ff?text=No+Cover'}" alt="${v.title}" referrerpolicy="no-referrer">
-                        <div class="video-platform ${v.platform}">${v.platform === 'bilibili' ? 'B站' : '抖音'}</div>
+                        <div class="video-platform ${v.platform}">${v.platform === 'bilibili' ? 'B站' : '微博'}</div>
                         <div class="video-heat">
                             <div class="video-heat-value">${(v.heat_score || 0).toFixed(1)}</div>
                             <div class="video-heat-label">热度</div>
